@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router';
 import WorkflowExecutionsCard from './WorkflowExecutionsCard.vue';
 import WorkflowExecutionsInfoAccordion from './WorkflowExecutionsInfoAccordion.vue';
 import ExecutionsFilter from '../ExecutionsFilter.vue';
-import { VIEWS } from '@/app/constants';
+import { STOP_MANY_EXECUTIONS_MODAL_KEY, VIEWS } from '@/app/constants';
 import type { ExecutionSummary } from 'n8n-workflow';
 import { useExecutionsStore } from '../../executions.store';
 import type { IWorkflowDb } from '@/Interface';
@@ -16,11 +16,14 @@ import { getResourcePermissions } from '@n8n/permissions';
 import { useI18n } from '@n8n/i18n';
 import { useSettingsStore } from '@/app/stores/settings.store';
 import ConcurrentExecutionsHeader from '../ConcurrentExecutionsHeader.vue';
+import ExecutionStopAllText from '../ExecutionStopAllText.vue';
 import { usePageRedirectionHelper } from '@/app/composables/usePageRedirectionHelper';
 import { useIntersectionObserver } from '@/app/composables/useIntersectionObserver';
 
 import { ElCheckbox } from 'element-plus';
 import { N8nHeading, N8nLoading, N8nText } from '@n8n/design-system';
+import { useUIStore } from '@/app/stores/ui.store';
+import { useTelemetry } from '@/app/composables/useTelemetry';
 type AutoScrollDeps = { activeExecutionSet: boolean; cardsMounted: boolean; scroll: boolean };
 
 const props = defineProps<{
@@ -36,11 +39,14 @@ const emit = defineEmits<{
 	loadMore: [amount: number];
 	filterUpdated: [filter: ExecutionFilterType];
 	'update:autoRefresh': [boolean];
+	'execution:stopMany': [];
 }>();
 
+const uiStore = useUIStore();
 const route = useRoute();
 const router = useRouter();
 const i18n = useI18n();
+const telemetry = useTelemetry();
 
 const executionsStore = useExecutionsStore();
 const settingsStore = useSettingsStore();
@@ -151,6 +157,11 @@ function onAutoRefreshChange(enabled: string | number | boolean) {
 	emit('update:autoRefresh', boolValue);
 }
 
+function onStopManyExecutions() {
+	telemetry.track('User initiated stop many executions');
+	uiStore.openModal(STOP_MANY_EXECUTIONS_MODAL_KEY);
+}
+
 function scrollToActiveCard(): void {
 	if (
 		executionListRef.value &&
@@ -194,6 +205,7 @@ const goToUpgrade = () => {
 				:is-cloud-deployment="settingsStore.isCloudDeployment"
 				@go-to-upgrade="goToUpgrade"
 			/>
+			<ExecutionStopAllText :executions="props.executions" />
 		</div>
 		<div :class="$style.controls">
 			<ElCheckbox
@@ -274,15 +286,15 @@ const goToUpgrade = () => {
 .heading {
 	display: flex;
 	justify-content: space-between;
-	align-items: baseline;
-	padding-right: var(--spacing--lg);
+	align-items: center;
+	padding-right: var(--spacing--md);
 }
 
 .controls {
-	padding: var(--spacing--sm) 0 var(--spacing--xs);
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
+	padding-top: var(--spacing--sm);
 	padding-right: var(--spacing--md);
 
 	button {

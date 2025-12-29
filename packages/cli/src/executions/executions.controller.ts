@@ -34,6 +34,17 @@ export class ExecutionsController {
 		}
 	}
 
+	/**
+	 * Stops executions based on the provided filter
+	 *
+	 * @returns The amount of actually stopped executions, potentially lower if some executions finished naturally.
+	 */
+	@Post('/stopMany')
+	async stopMany(req: ExecutionRequest.StopMany) {
+		const accessibleWorkflowIds = await this.getAccessibleWorkflowIds(req.user, 'workflow:read');
+		return await this.executionService.stopMany(req.body.filter, accessibleWorkflowIds);
+	}
+
 	@Get('/', { middlewares: [parseRangeQuery] })
 	async getMany(req: ExecutionRequest.GetMany) {
 		const accessibleWorkflowIds = await this.getAccessibleWorkflowIds(req.user, 'workflow:read');
