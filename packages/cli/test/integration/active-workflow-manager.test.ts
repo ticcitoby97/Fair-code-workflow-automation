@@ -140,6 +140,124 @@ describe('init()', () => {
 
 		expect(validateWorkflowHasTriggerLikeNodeSpy).toHaveBeenCalledTimes(2);
 	});
+
+	it('should activate workflow with deprecated Start node during init', async () => {
+		// Create a workflow with a deprecated Start node and a trigger
+		const dbWorkflow = await createActiveWorkflow({
+			nodes: [
+				{
+					id: 'uuid-start',
+					parameters: {},
+					name: 'Start',
+					type: 'n8n-nodes-base.start',
+					typeVersion: 1,
+					position: [250, 300],
+				},
+				{
+					id: 'uuid-trigger',
+					parameters: {},
+					name: 'Schedule Trigger',
+					type: 'n8n-nodes-base.scheduleTrigger',
+					typeVersion: 1,
+					position: [500, 300],
+				},
+			],
+		});
+
+		await activeWorkflowManager.init();
+
+		// Workflow should be activated despite having a Start node
+		expect(activeWorkflowManager.allActiveInMemory()).toHaveLength(1);
+		expect(activeWorkflowManager.allActiveInMemory()).toContain(dbWorkflow.id);
+	});
+
+	it('should filter out Start nodes and their connections during activation', async () => {
+		const dbWorkflow = await createActiveWorkflow({
+			nodes: [
+				{
+					id: 'uuid-start',
+					parameters: {},
+					name: 'Start',
+					type: 'n8n-nodes-base.start',
+					typeVersion: 1,
+					position: [250, 300],
+				},
+				{
+					id: 'uuid-trigger',
+					parameters: {},
+					name: 'Schedule Trigger',
+					type: 'n8n-nodes-base.scheduleTrigger',
+					typeVersion: 1,
+					position: [500, 300],
+				},
+			],
+			connections: {
+				Start: {
+					main: [[{ node: 'Schedule Trigger', type: 'main', index: 0 }]],
+				},
+			},
+		});
+
+		const addSpy = jest.spyOn(activeWorkflowManager, 'add');
+
+		await activeWorkflowManager.init();
+
+		expect(addSpy).toHaveBeenCalled();
+
+		// Verify the workflow was modified and activated
+		const [workflowId, activationMode, existingWorkflow] = addSpy.mock.calls[0];
+		expect(workflowId).toBe(dbWorkflow.id);
+		expect(activationMode).toBe('init');
+
+		// After filtering, the workflow should only have the Schedule Trigger (Start was removed)
+		if (existingWorkflow) {
+			expect(existingWorkflow.nodes).toHaveLength(1);
+			expect(existingWorkflow.nodes[0].type).toBe('n8n-nodes-base.scheduleTrigger');
+			// Connections from Start should also be removed
+			expect(existingWorkflow.connections.Start).toBeUndefined();
+		}
+
+		// Workflow should be active in memory
+		expect(activeWorkflowManager.allActiveInMemory()).toContain(dbWorkflow.id);
+	});
+
+	it('should not filter disabled Start nodes from nodes array', async () => {
+		await createActiveWorkflow({
+			nodes: [
+				{
+					id: 'uuid-start',
+					parameters: {},
+					name: 'Start',
+					type: 'n8n-nodes-base.start',
+					typeVersion: 1,
+					position: [250, 300],
+					disabled: true, // Disabled Start node
+				},
+				{
+					id: 'uuid-trigger',
+					parameters: {},
+					name: 'Schedule Trigger',
+					type: 'n8n-nodes-base.scheduleTrigger',
+					typeVersion: 1,
+					position: [500, 300],
+				},
+			],
+		});
+
+		const addSpy = jest.spyOn(activeWorkflowManager, 'add');
+
+		await activeWorkflowManager.init();
+
+		// Verify disabled Start node was NOT filtered out
+		const [, , existingWorkflow] = addSpy.mock.calls[0];
+		if (existingWorkflow) {
+			// Both nodes should still be in the array (disabled Start is not filtered)
+			expect(existingWorkflow.nodes).toHaveLength(2);
+			const startNode = existingWorkflow.nodes.find((n) => n.name === 'Start');
+			expect(startNode).toBeDefined();
+			expect(startNode?.disabled).toBe(true);
+		}
+	});
 });
 
 describe('add()', () => {
